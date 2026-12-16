@@ -39,7 +39,8 @@
           <select id="yearSelect"></select>
         </label>
         <button class="year-add-button" id="addYearButton" type="button" title="Crear nuevo año">＋ Año</button>
-        <button class="year-add-button" id="migrationButton" type="button">Importar cuenta anterior</button>
+        <button class="icon-button" id="importButton" type="button" title="Importar datos JSON" aria-label="Importar datos JSON">⇧</button>
+        <input id="importFile" type="file" accept=".json,application/json" hidden>
         <button class="icon-button" id="exportButton" title="Exportar datos" aria-label="Exportar datos">⇩</button>
         <span class="user-label" id="userLabel"></span>
         <button class="avatar" id="signOutButton" title="Cerrar sesión">⏻</button>
@@ -66,22 +67,6 @@
       <button class="nav-link bottom-nav-link" data-view="premios"><span class="bottom-nav-icon">🏆</span><span>Premios</span></button>
     </nav>
   </div>
-
-  <dialog id="migrationDialog">
-    <form id="migrationForm" class="dialog-card">
-      <div class="dialog-heading">
-        <div><p class="eyebrow">Migración</p><h2>Importar cuenta anterior</h2></div>
-        <button type="button" class="close-button" id="closeMigrationDialog" aria-label="Cerrar">×</button>
-      </div>
-      <p class="form-help">Se copiarán todos los años a esta cuenta de Google. La cuenta anterior se conservará. Solo se puede importar a una cuenta sin datos guardados.</p>
-      <div class="form-grid">
-        <label>Usuario anterior<input name="nick" autocomplete="username" maxlength="20" required></label>
-        <label>Contraseña anterior<input name="password" type="password" autocomplete="current-password" required></label>
-      </div>
-      <p class="auth-error" id="migrationError" role="alert" hidden></p>
-      <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelMigrationDialog">Cancelar</button><button class="primary-button" id="migrationSubmit" type="submit">Importar datos</button></div>
-    </form>
-  </dialog>
 
   <dialog id="yearDialog">
     <form method="dialog" id="yearForm" class="dialog-card year-dialog-card">

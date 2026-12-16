@@ -268,7 +268,6 @@ dialog::backdrop { background: rgba(22,53,47,.45); backdrop-filter: blur(4px); }
 @media (max-width: 520px) {
   .brand { font-size: 16px; }
   .top-actions { gap: 6px; }
-  .icon-button { display: none; }
   .year-picker select { padding: 8px 26px 8px 10px; font-size: 13px; }
   .year-add-button { padding: 8px 9px; font-size: 12px; }
   .avatar { width: 30px; height: 30px; }

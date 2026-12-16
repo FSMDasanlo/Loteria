@@ -1,3 +1,5 @@
+import { parseBackup } from "./backup.js";
+
 const STORAGE_KEY = "mi-navidad-data-v1";
 const PRIZES = [
   { id: "first", label: "1º premio", short: "El Gordo", amount: 400000 },
@@ -72,6 +74,7 @@ const totalPlayed = () => tickets().reduce((sum, ticket) => sum + Number(ticket.
 const totalSpent = () => tickets().reduce((sum, ticket) => sum + spentAmount(ticket), 0);
 const totalEarned = () => tickets().reduce((sum, ticket) => sum + earnedFor(ticket), 0);
 const el = id => document.getElementById(id);
+const escapeText = text => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const emptyYear = () => ({ first: "", second: "", third: "", fourth: ["", ""], fifth: ["", "", "", "", "", "", "", ""], pedrea: [], tickets: [] });
 
 function cacheKey() { return `${STORAGE_KEY}-${currentNick}`; }
@@ -132,7 +135,7 @@ function renderSummary() {
     <div class="stat-card featured"><div><div class="stat-label">Premios netos estimados</div><div class="stat-value">${euro(earned)}</div><div class="stat-sub">Después de impuestos · ${selectedYear}</div></div><div class="stat-accent">✦</div></div>
     <div class="stat-card"><div><div class="stat-label">Total gastado</div><div class="stat-value">${euro(spent)}</div><div class="stat-sub">${euro(played)} de importe jugado · ${count} registros</div></div><div class="progress-track"><div class="progress-bar" style="width:${progress}%"></div></div><div class="split-row"><span>Retorno sobre gasto</span><strong>${progress}%</strong></div></div>
     <div class="metrics"><div class="stat-card"><div class="stat-label">Décimos y participaciones</div><div class="stat-value">${count}</div><div class="stat-sub">Registrados este año</div></div><div class="stat-card"><div class="stat-label">Con intercambio</div><div class="stat-value">${tickets().filter(ticket => Number(ticket.given || 0) > 0).length}</div><div class="stat-sub">Filas con importe dado</div></div><div class="stat-card"><div class="stat-label">Premios detectados</div><div class="stat-value">${tickets().filter(ticket => earnedFor(ticket) > 0).length}</div><div class="stat-sub">Según resultados introducidos</div></div></div>
-    <section class="panel"><div class="panel-heading"><div><h2>Últimos décimos</h2><p>Lo añadido más recientemente</p></div><button class="link-button" data-view="decimos">Ver todos →</button></div><div class="activity-list">${recent.length ? recent.map(ticket => `<div class="activity-item"><div class="activity-icon">◌</div><div><p class="item-title">${ticket.number} <span class="badge">${ticket.person || "Sin asignar"}</span></p><p class="item-meta">${ticket.note || "Sin notas"}</p></div><div class="item-amount">${euro(ticket.amount)}</div></div>`).join("") : empty("Aún no hay décimos en este año.")}</div></section>
+    <section class="panel"><div class="panel-heading"><div><h2>Últimos décimos</h2><p>Lo añadido más recientemente</p></div><button class="link-button" data-view="decimos">Ver todos →</button></div><div class="activity-list">${recent.length ? recent.map(ticket => `<div class="activity-item"><div class="activity-icon">◌</div><div><p class="item-title">${escapeText(ticket.number)} <span class="badge">${escapeText(ticket.person || "Sin asignar")}</span></p><p class="item-meta">${escapeText(ticket.note || "Sin notas")}</p></div><div class="item-amount">${euro(ticket.amount)}</div></div>`).join("") : empty("Aún no hay décimos en este año.")}</div></section>
     <section class="panel"><div class="panel-heading"><div><h2>Resultados introducidos</h2><p>Actualiza los números cuando se publiquen</p></div><button class="link-button" data-view="premios">Gestionar →</button></div><div class="activity-list">${prizeSummary().slice(0, 5).map(prize => `<div class="activity-item"><div class="activity-icon">${prize.id === "first" ? "★" : "·"}</div><div><p class="item-title">${prize.label}</p><p class="item-meta">${prize.number.join(", ") || "Pendiente de introducir"}</p></div><div class="item-amount ${prize.earned ? "positive" : ""}">${prize.earned ? euro(prize.earned) : "—"}</div></div>`).join("")}</div></section>
   </div>`;
 }
@@ -163,7 +166,7 @@ function renderTickets() {
       return comparison * ticketSortDirection || a.index - b.index;
     });
   }
-  return `<div class="view-grid"><section class="panel"><div class="panel-heading"><div><h2>Mis décimos y participaciones</h2><p>${tickets().length} registros · ${euro(totalSpent())} gastados · ${euro(totalPlayed())} jugados</p></div></div><div class="table-wrap"><table class="ticket-table"><thead><tr><th aria-sort="${sortTicketsByNumber ? "ascending" : "none"}"><button class="table-sort-button" type="button" data-sort-tickets>Número ${sortTicketsByNumber ? "↑" : "↕"}</button></th><th>Origen</th><th>Importe jugado</th><th>Gastado</th><th>Comisión</th><th>Dado</th><th>Recibido</th><th>Pedrea</th><th>Premio total</th><th>Premio sin impuestos</th><th>Acciones</th></tr></thead><tbody>${listedTickets.length ? listedTickets.map(({ ticket, index }) => { const gross = prizeMatches(ticket).reduce((sum, prize) => sum + prize.gross * (Number(ticket.amount || 0) / 20), 0); const net = earnedFor(ticket); return `<tr class="${Number(ticket.given || 0) > 0 ? "shared-row" : ""}"><td class="number-cell">${ticket.number}</td><td>${ticket.origin || "—"}</td><td class="money-cell">${euro(ticket.amount)}</td><td class="money-cell strong-cell">${euro(spentAmount(ticket))}</td><td class="money-cell">${euro(ticket.commission)}</td><td class="money-cell">${euro(ticket.given)}</td><td class="money-cell">${euro(ticket.received)}</td><td><label class="pedrea-check"><input type="checkbox" data-ticket-pedrea="${index}" ${ticket.pedrea ? "checked" : ""}> <span>Cantado</span></label></td><td class="money-cell ${gross ? "positive" : ""}">${gross ? euro(gross) : "—"}</td><td class="money-cell ${net ? "positive" : ""}">${net ? `<strong>${euro(net)}</strong><small class="prize-detail">${prizeLabel(ticket)}</small>` : "—"}</td><td class="ticket-actions"><button class="action-button" type="button" data-edit-ticket="${index}" title="Editar décimo" aria-label="Editar décimo">&#9998;</button><button class="action-button danger" type="button" data-delete-ticket="${index}" title="Eliminar décimo" aria-label="Eliminar décimo">&#128465;</button></td></tr>`; }).join("") : `<tr><td colspan="11">${empty("Añade tu primer décimo para empezar.")}</td></tr>`}</tbody></table></div></section></div>`;
+  return `<div class="view-grid"><section class="panel"><div class="panel-heading"><div><h2>Mis décimos y participaciones</h2><p>${tickets().length} registros · ${euro(totalSpent())} gastados · ${euro(totalPlayed())} jugados</p></div></div><div class="table-wrap"><table class="ticket-table"><thead><tr><th aria-sort="${sortTicketsByNumber ? "ascending" : "none"}"><button class="table-sort-button" type="button" data-sort-tickets>Número ${sortTicketsByNumber ? "↑" : "↕"}</button></th><th>Origen</th><th>Importe jugado</th><th>Gastado</th><th>Comisión</th><th>Dado</th><th>Recibido</th><th>Pedrea</th><th>Premio total</th><th>Premio sin impuestos</th><th>Acciones</th></tr></thead><tbody>${listedTickets.length ? listedTickets.map(({ ticket, index }) => { const gross = prizeMatches(ticket).reduce((sum, prize) => sum + prize.gross * (Number(ticket.amount || 0) / 20), 0); const net = earnedFor(ticket); return `<tr class="${Number(ticket.given || 0) > 0 ? "shared-row" : ""}"><td class="number-cell">${escapeText(ticket.number)}</td><td>${escapeText(ticket.origin || "—")}</td><td class="money-cell">${euro(ticket.amount)}</td><td class="money-cell strong-cell">${euro(spentAmount(ticket))}</td><td class="money-cell">${euro(ticket.commission)}</td><td class="money-cell">${euro(ticket.given)}</td><td class="money-cell">${euro(ticket.received)}</td><td><label class="pedrea-check"><input type="checkbox" data-ticket-pedrea="${index}" ${ticket.pedrea ? "checked" : ""}> <span>Cantado</span></label></td><td class="money-cell ${gross ? "positive" : ""}">${gross ? euro(gross) : "—"}</td><td class="money-cell ${net ? "positive" : ""}">${net ? `<strong>${euro(net)}</strong><small class="prize-detail">${prizeLabel(ticket)}</small>` : "—"}</td><td class="ticket-actions"><button class="action-button" type="button" data-edit-ticket="${index}" title="Editar décimo" aria-label="Editar décimo">&#9998;</button><button class="action-button danger" type="button" data-delete-ticket="${index}" title="Eliminar décimo" aria-label="Eliminar décimo">&#128465;</button></td></tr>`; }).join("") : `<tr><td colspan="11">${empty("Añade tu primer décimo para empezar.")}</td></tr>`}</tbody></table></div></section></div>`;
 }
 function renderEndings() {
   const endings = Array.from({ length: 10 }, (_, ending) => {
@@ -173,7 +176,6 @@ function renderEndings() {
     return { ending, count: matching.length, played: matching.reduce((sum, ticket) => sum + Number(ticket.amount || 0), 0), numbers };
   });
   const covered = endings.filter(item => item.count > 0).length;
-  const escapeText = text => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   return `<div class="view-grid"><section class="panel"><div class="panel-heading"><div><h2>Importe jugado por terminación</h2><p>${covered} de 10 terminaciones cubiertas · ${euro(totalPlayed())} jugados en total</p></div></div><div class="ending-grid">${endings.map(item => `<div class="ending-card ${item.count ? "ending-covered" : ""}" tabindex="0" aria-describedby="ending-tooltip-${item.ending}"><div class="ending-digit">${item.ending}</div><div><strong>${euro(item.played)}</strong><span>${item.count} ${item.count === 1 ? "registro" : "registros"}</span></div><div class="ending-tooltip" id="ending-tooltip-${item.ending}" role="tooltip" ${item.numbers.size > 8 ? 'tabindex="0"' : ""}>${item.count ? `<strong>Números e importe jugado</strong><ul>${[...item.numbers].map(([number, amount]) => `<li><b>${escapeText(number)}</b> ${euro(amount)}</li>`).join("")}</ul>` : "Sin números en esta terminación."}</div></div>`).join("")}</div></section></div>`;
 }
 function renderPrizes() {
@@ -357,6 +359,29 @@ el("ticketForm").addEventListener("submit", event => {
 });
 el("yearForm").addEventListener("submit", event => { event.preventDefault(); const year = Number(new FormData(event.target).get("year")); const error = el("yearFormError"); if (!Number.isInteger(year) || year < 1900 || year > 2100) { error.textContent = "Introduce un año entre 1900 y 2100."; error.hidden = false; return; } if (data[year]) { error.textContent = "Ese año ya existe."; error.hidden = false; return; } data[year] = emptyYear(); selectedYear = year; save(); closeYearDialog(); render(); });
 el("exportButton").addEventListener("click", () => { const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }); const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `mi-navidad-${selectedYear}.json`; link.click(); URL.revokeObjectURL(link.href); });
+el("importButton").addEventListener("click", () => el("importFile").click());
+el("importFile").addEventListener("change", async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  el("appRoot").inert = true;
+  try {
+    const years = parseBackup(await file.text());
+    const names = Object.keys(years).sort().join(", ");
+    if (!confirm(`Se importarán los años ${names}. Los datos existentes de esos años se reemplazarán por completo; los demás años se conservarán. ¿Continuar?`)) return;
+    await flushSave();
+    const imported = await window.LoteriaAuth.importYears(currentNick, years);
+    data = imported;
+    destinationExists = true;
+    render();
+    alert("Datos importados y guardados correctamente.");
+  } catch (error) {
+    console.error("No se pudieron importar los datos", error);
+    alert(`No se pudieron importar los datos. ${error.message || "Comprueba la conexión e inténtalo de nuevo."}`);
+  } finally {
+    event.target.value = "";
+    el("appRoot").inert = false;
+  }
+});
 
 function showAuthScreen() { el("authScreen").hidden = false; el("appRoot").hidden = true; }
 function hideAuthScreen() { el("authScreen").hidden = true; el("appRoot").hidden = false; }
@@ -390,51 +415,6 @@ el("googleSignInButton").addEventListener("click", async () => {
     setAuthError("No se pudo iniciar sesión o cargar los datos. Comprueba la conexión y la configuración de Google en Firebase.");
   } finally {
     el("googleSignInButton").disabled = false;
-  }
-});
-
-const migrationDialog = el("migrationDialog");
-const migrationError = el("migrationError");
-let migrating = false;
-function closeMigrationDialog() {
-  if (!migrating) migrationDialog.close();
-}
-el("migrationButton").addEventListener("click", () => {
-  el("migrationForm").reset();
-  migrationError.hidden = true;
-  migrationDialog.showModal();
-});
-el("closeMigrationDialog").addEventListener("click", closeMigrationDialog);
-el("cancelMigrationDialog").addEventListener("click", closeMigrationDialog);
-migrationDialog.addEventListener("cancel", event => { if (migrating) event.preventDefault(); });
-el("migrationForm").addEventListener("submit", async event => {
-  event.preventDefault();
-  if (migrating) return;
-  const form = new FormData(event.target);
-  const nick = String(form.get("nick") || "").trim().toLowerCase();
-  const password = String(form.get("password") || "");
-  migrating = true;
-  el("migrationSubmit").disabled = true;
-  migrationError.hidden = true;
-  try {
-    await flushSave();
-    await window.LoteriaAuth.migrate(nick, password);
-    const imported = await window.LoteriaAuth.loadData(currentNick);
-    if (!imported) throw new Error("No se pudieron cargar los datos importados. Vuelve a intentarlo.");
-    data = imported;
-    destinationExists = true;
-    localStorage.setItem(cacheKey(), JSON.stringify(data));
-    render();
-    migrating = false;
-    migrationDialog.close();
-    alert("Datos importados correctamente. La cuenta anterior se ha conservado.");
-  } catch (error) {
-    console.error("No se pudo importar la cuenta", error);
-    migrationError.textContent = error.message || "No se pudieron importar los datos. Comprueba la conexión y vuelve a intentarlo.";
-    migrationError.hidden = false;
-  } finally {
-    migrating = false;
-    el("migrationSubmit").disabled = false;
   }
 });
 

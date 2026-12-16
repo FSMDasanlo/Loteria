@@ -1,7 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js";
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js";
 import { getFirestore, doc, getDoc, runTransaction, setDoc } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
-import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-functions.js";
+import { mergeImportedYears } from "./backup.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAOqBPg6riLBuFo1fpRewQegnnbYl2d6fE",
@@ -15,7 +15,6 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
-const migrate = httpsCallable(getFunctions(app), "migrateLegacyAccount");
 
 window.LoteriaAuth = {
   ready: () => new Promise((resolve, reject) => {
@@ -41,5 +40,14 @@ window.LoteriaAuth = {
       transaction.set(ref, value);
     });
   },
-  migrate: async (nick, password) => (await migrate({ nick, password })).data
+  importYears: async (uid, years) => {
+    const ref = doc(db, "loteria", uid);
+    return runTransaction(db, async transaction => {
+      const snap = await transaction.get(ref);
+      const existing = snap.exists() ? snap.data() : {};
+      const payload = mergeImportedYears(existing.payload ?? {}, years);
+      transaction.set(ref, { ...existing, payload, updatedAt: Date.now() });
+      return payload;
+    });
+  }
 };
