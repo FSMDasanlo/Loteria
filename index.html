@@ -12,17 +12,14 @@
 </head>
 <body>
   <div class="auth-screen" id="authScreen">
-    <form class="auth-card" id="loginForm">
+    <div class="auth-card">
       <img class="auth-illustration" src="img/loteria.png" alt="Lotería de Navidad">
       <span class="brand-mark">✦</span>
       <h1>Mi lotería</h1>
-      <p>Entra con tu usuario para ver y guardar tus décimos.</p>
-      <label class="auth-field"><span>Usuario</span><input id="loginNick" name="nick" autocomplete="username" maxlength="20" placeholder="ej. maria" required></label>
-      <label class="auth-field"><span>Contraseña</span><input id="loginPassword" name="password" type="password" autocomplete="current-password" minlength="4" placeholder="••••••" required></label>
-      <label class="auth-checkbox"><input type="checkbox" id="newAccountCheck"> <span>Crear cuenta nueva</span></label>
-      <p class="auth-error" id="authError" hidden></p>
-      <button class="primary-button" type="submit">Entrar</button>
-    </form>
+      <p>Entra con tu cuenta de Google para ver y guardar tus décimos.</p>
+      <p class="auth-error" id="authError" role="alert" hidden></p>
+      <button class="primary-button" id="googleSignInButton" type="button">Entrar con Google</button>
+    </div>
   </div>
   <div class="app-shell" id="appRoot" hidden>
     <header class="topbar">
@@ -42,6 +39,7 @@
           <select id="yearSelect"></select>
         </label>
         <button class="year-add-button" id="addYearButton" type="button" title="Crear nuevo año">＋ Año</button>
+        <button class="year-add-button" id="migrationButton" type="button">Importar cuenta anterior</button>
         <button class="icon-button" id="exportButton" title="Exportar datos" aria-label="Exportar datos">⇩</button>
         <span class="user-label" id="userLabel"></span>
         <button class="avatar" id="signOutButton" title="Cerrar sesión">⏻</button>
@@ -68,6 +66,22 @@
       <button class="nav-link bottom-nav-link" data-view="premios"><span class="bottom-nav-icon">🏆</span><span>Premios</span></button>
     </nav>
   </div>
+
+  <dialog id="migrationDialog">
+    <form id="migrationForm" class="dialog-card">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">Migración</p><h2>Importar cuenta anterior</h2></div>
+        <button type="button" class="close-button" id="closeMigrationDialog" aria-label="Cerrar">×</button>
+      </div>
+      <p class="form-help">Se copiarán todos los años a esta cuenta de Google. La cuenta anterior se conservará. Solo se puede importar a una cuenta sin datos guardados.</p>
+      <div class="form-grid">
+        <label>Usuario anterior<input name="nick" autocomplete="username" maxlength="20" required></label>
+        <label>Contraseña anterior<input name="password" type="password" autocomplete="current-password" required></label>
+      </div>
+      <p class="auth-error" id="migrationError" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelMigrationDialog">Cancelar</button><button class="primary-button" id="migrationSubmit" type="submit">Importar datos</button></div>
+    </form>
+  </dialog>
 
   <dialog id="yearDialog">
     <form method="dialog" id="yearForm" class="dialog-card year-dialog-card">

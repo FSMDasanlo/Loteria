@@ -1,6 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js";
-import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
+import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js";
+import { getFirestore, doc, getDoc, runTransaction, setDoc } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-functions.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAOqBPg6riLBuFo1fpRewQegnnbYl2d6fE",
@@ -14,57 +15,31 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
-
-// Hash con sal, nunca se guarda la contraseña en texto plano
-async function hashPassword(password, salt) {
-  const bytes = new TextEncoder().encode(`${salt}:${password}`);
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, "0")).join("");
-}
-function randomSalt() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16))).map(byte => byte.toString(16).padStart(2, "0")).join("");
-}
+const migrate = httpsCallable(getFunctions(app), "migrateLegacyAccount");
 
 window.LoteriaAuth = {
-  // Sesión anónima de Firebase, solo para satisfacer las reglas de Firestore (auth != null)
   ready: () => new Promise((resolve, reject) => {
-    let unsubscribe = () => {};
-    let settled = false;
-    const fail = error => {
-      if (settled) return;
-      settled = true;
+    const unsubscribe = onAuthStateChanged(auth, user => {
       unsubscribe();
-      console.error("Error de sesión anónima", error);
-      reject(error);
-    };
-    unsubscribe = onAuthStateChanged(auth, user => {
-      if (!user || settled) return;
-      settled = true;
-      unsubscribe();
-      resolve(user);
-    }, fail);
-    signInAnonymously(auth).catch(fail);
+      resolve(user && !user.isAnonymous ? user : null);
+    }, reject);
   }),
-  register: async (nick, password) => {
-    const ref = doc(db, "usuarios", nick);
-    const existing = await getDoc(ref);
-    if (existing.exists()) throw new Error("Ese usuario ya existe, elige otro nombre.");
-    const salt = randomSalt();
-    const passwordHash = await hashPassword(password, salt);
-    await setDoc(ref, { passwordHash, salt, createdAt: Date.now() });
-  },
-  login: async (nick, password) => {
-    const snap = await getDoc(doc(db, "usuarios", nick));
-    if (!snap.exists()) throw new Error("Usuario o contraseña incorrectos.");
-    const { passwordHash, salt } = snap.data();
-    const hash = await hashPassword(password, salt);
-    if (hash !== passwordHash) throw new Error("Usuario o contraseña incorrectos.");
-  },
-  loadData: async nick => {
-    const snap = await getDoc(doc(db, "loteria", nick));
+  signIn: async () => (await signInWithPopup(auth, new GoogleAuthProvider())).user,
+  signOut: () => signOut(auth),
+  loadData: async uid => {
+    const snap = await getDoc(doc(db, "loteria", uid));
     return snap.exists() ? snap.data().payload : null;
   },
-  saveData: async (nick, payload) => {
-    await setDoc(doc(db, "loteria", nick), { payload, updatedAt: Date.now() });
-  }
+  saveData: async (uid, payload, createOnly) => {
+    const ref = doc(db, "loteria", uid);
+    const value = { payload, updatedAt: Date.now() };
+    if (!createOnly) return setDoc(ref, value);
+    await runTransaction(db, async transaction => {
+      if ((await transaction.get(ref)).exists()) {
+        throw new Error("Ya existen datos en la nube. Recarga la página antes de guardar para no sobrescribirlos.");
+      }
+      transaction.set(ref, value);
+    });
+  },
+  migrate: async (nick, password) => (await migrate({ nick, password })).data
 };

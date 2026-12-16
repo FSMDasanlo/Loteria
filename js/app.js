@@ -14,47 +14,14 @@ const PRIZES = [
   { id: "threeEnding", label: "Tres últimas cifras", short: "2º, 3º o 4º", amount: 100 },
   { id: "refund", label: "Reintegro", short: "Última cifra del Gordo", amount: 20 }
 ];
-const demoData = {
-  2026: { first: "", second: "", third: "", fourth: ["", ""], fifth: ["", "", "", "", "", "", "", ""], pedrea: [], tickets: [] },
-  2025: {
-    first: "79432", second: "70048", third: "90693", fourth: ["78477", ""], fifth: ["25508", "", "", "", "", "", "", ""], pedrea: [],
-    tickets: [
-      { number: "35917", origin: "WEB - COMPARTIDO", amount: 60 },
-      { number: "45694", origin: "WEB -", amount: 20 },
-      { number: "55917", origin: "EL TROPEZON", amount: 20 },
-      { number: "41841", origin: "ugt", amount: 2 },
-      { number: "89956", origin: "ugt", amount: 2 },
-      { number: "80389", origin: "telefonica", amount: 20 },
-      { number: "44356", origin: "polideportivo", amount: 20 },
-      { number: "93240", origin: "telefonica", amount: 20 },
-      { number: "39183", origin: "web santa engracia", amount: 20 },
-      { number: "12072", origin: "Iglesia", amount: 20 },
-      { number: "86109", origin: "Asoc. Cultural.san francisco", amount: 16.8 },
-      { number: "26278", origin: "inma", amount: 5 },
-      { number: "80680", origin: "jose", amount: 5 },
-      { number: "70990", origin: "iquivia sandra", amount: 10 },
-      { number: "81696", origin: "iquivia sandra", amount: 10 },
-      { number: "53747", origin: "Sandra compartido familia 5€", amount: 5 },
-      { number: "42514", origin: "dani (compartido familia 5€)", amount: 5 },
-      { number: "24395", origin: "belen", amount: 5 },
-      { number: "66331", origin: "Lorena (compartido Lorena)", amount: 5 },
-      { number: "38642", origin: "Paco", amount: 4 },
-      { number: "62446", origin: "Gelo", amount: 4 },
-      { number: "86932", origin: "Nandi", amount: 4 },
-      { number: "98831", origin: "Oscar", amount: 4 },
-      { number: "52523", origin: "Lorena y Luis", amount: 20 },
-      { number: "43827", origin: "ohl", amount: 10 },
-      { number: "06994", origin: "morella", amount: 20 },
-      { number: "51182", origin: "evelio", amount: 10 }
-    ]
-  }
-};
-
-let data = structuredClone(demoData);
+let data = {};
 let selectedYear = Number(localStorage.getItem("mi-navidad-year") || 2026);
 let currentView = "resumen";
 let currentNick = null;
 let saveTimer = null;
+let saveQueue = Promise.resolve();
+let hasUnsavedChanges = false;
+let destinationExists = false;
 let ticketSortKey = null;
 let ticketSortDirection = 1;
 let editTicketIndex = null;
@@ -64,7 +31,7 @@ const pad = value => String(value || "").replace(/\D/g, "").slice(0, 5).padStart
 const validNumber = value => /^\d{5}$/.test(String(value || ""));
 const numberList = value => Array.isArray(value) ? value.filter(validNumber) : validNumber(value) ? [value] : [];
 const current = () => {
-  if (!data[selectedYear]) data[selectedYear] = structuredClone(demoData[2026]);
+  if (!data[selectedYear]) data[selectedYear] = emptyYear();
   const year = data[selectedYear];
   year.fourth = Array.isArray(year.fourth) ? year.fourth : [year.fourth || "", ""];
   year.fifth = Array.isArray(year.fifth) ? year.fifth : [year.fifth || "", "", "", "", "", "", "", ""];
@@ -108,14 +75,41 @@ const el = id => document.getElementById(id);
 const emptyYear = () => ({ first: "", second: "", third: "", fourth: ["", ""], fifth: ["", "", "", "", "", "", "", ""], pedrea: [], tickets: [] });
 
 function cacheKey() { return `${STORAGE_KEY}-${currentNick}`; }
+function pendingKey() { return `${cacheKey()}-pending`; }
 function save() {
   if (!currentNick) return;
   localStorage.setItem(cacheKey(), JSON.stringify(data));
+  localStorage.setItem(pendingKey(), "1");
   localStorage.setItem("mi-navidad-year", String(selectedYear));
+  hasUnsavedChanges = true;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    window.LoteriaAuth.saveData(currentNick, data).catch(error => console.error("Error guardando en Firestore", error));
+    flushSave().catch(error => {
+      console.error("Error guardando en Firestore", error);
+      alert(`No se pudieron guardar los cambios en la nube. Permanecen en este navegador.\n${error.message || "Comprueba la conexión e inténtalo de nuevo."}`);
+    });
   }, 600);
+}
+async function flushSave() {
+  clearTimeout(saveTimer);
+  if (!hasUnsavedChanges) return saveQueue;
+  const uid = currentNick;
+  const snapshot = structuredClone(data);
+  hasUnsavedChanges = false;
+  const write = saveQueue.catch(() => {}).then(async () => {
+    await window.LoteriaAuth.saveData(uid, snapshot, !destinationExists);
+    destinationExists = true;
+  });
+  saveQueue = write;
+  try {
+    await write;
+    if (!hasUnsavedChanges && localStorage.getItem(cacheKey()) === JSON.stringify(snapshot)) {
+      localStorage.removeItem(pendingKey());
+    }
+  } catch (error) {
+    hasUnsavedChanges = true;
+    throw error;
+  }
 }
 function renderYearOptions() {
   const years = [...new Set([...Object.keys(data).filter(key => /^\d{4}$/.test(key)).map(Number), 2026, 2025])].sort((a, b) => b - a);
@@ -367,74 +361,107 @@ el("exportButton").addEventListener("click", () => { const blob = new Blob([JSON
 function showAuthScreen() { el("authScreen").hidden = false; el("appRoot").hidden = true; }
 function hideAuthScreen() { el("authScreen").hidden = true; el("appRoot").hidden = false; }
 function setAuthError(message) { const box = el("authError"); box.textContent = message || ""; box.hidden = !message; }
-function migrateJesusSrTickets() {
-  if (currentNick.toLowerCase() !== "jesussr") return false;
-  data._migrations = data._migrations || {};
-  if (data._migrations.jesusSr2025TicketsResetV3) return false;
-  data[2025] = data[2025] || structuredClone(demoData[2025]);
-  data[2025].tickets = structuredClone(demoData[2025].tickets);
-  data._migrations.jesusSr2025TicketsResetV3 = true;
-  return true;
-}
-
-async function enterApp(nick) {
-  currentNick = nick;
-  localStorage.setItem("mi-navidad-user", nick);
-  el("userLabel").textContent = nick;
-  hideAuthScreen();
-  const cached = JSON.parse(localStorage.getItem(cacheKey()) || "null");
-  if (cached) { data = cached; render(); }
-  try {
-    const remote = await window.LoteriaAuth.loadData(nick);
-    data = remote || structuredClone(demoData);
-  } catch (error) {
-    console.error("No se pudo cargar de Firestore", error);
-    data = cached || structuredClone(demoData);
+async function enterApp(user) {
+  const remote = await window.LoteriaAuth.loadData(user.uid);
+  currentNick = user.uid;
+  data = remote || {};
+  destinationExists = Boolean(remote);
+  hasUnsavedChanges = false;
+  saveQueue = Promise.resolve();
+  const cached = localStorage.getItem(cacheKey());
+  if (localStorage.getItem(pendingKey()) && cached &&
+      confirm("Hay cambios de esta cuenta pendientes de guardar en este navegador. ¿Quieres recuperarlos? Al guardarlos reemplazarán la versión de la nube. Si cancelas, se mostrará la versión de la nube y la copia local se conservará hasta el próximo cambio.")) {
+    data = JSON.parse(cached);
+    hasUnsavedChanges = true;
   }
-  if (migrateJesusSrTickets()) save();
+  el("userLabel").textContent = user.email || user.displayName || "Google";
+  localStorage.removeItem("mi-navidad-user");
   render();
+  hideAuthScreen();
 }
 
-el("loginForm").addEventListener("submit", async event => {
-  event.preventDefault();
+el("googleSignInButton").addEventListener("click", async () => {
   setAuthError("");
-  const form = new FormData(event.target);
-  const nick = String(form.get("nick") || "").trim().toLowerCase();
-  const password = String(form.get("password") || "");
-  if (!/^[a-z0-9_-]{3,20}$/.test(nick)) { setAuthError("El usuario debe tener 3-20 caracteres (letras, números, - o _)."); return; }
-  if (password.length < 4) { setAuthError("La contraseña debe tener al menos 4 caracteres."); return; }
+  el("googleSignInButton").disabled = true;
   try {
-    await window.LoteriaAuth.ready();
-    if (el("newAccountCheck").checked) await window.LoteriaAuth.register(nick, password);
-    else await window.LoteriaAuth.login(nick, password);
-    await enterApp(nick);
+    await enterApp(await window.LoteriaAuth.signIn());
   } catch (error) {
-    const message = error.code === "auth/network-request-failed"
-      ? "No se pudo conectar con Firebase. Comprueba tu conexión e inténtalo de nuevo."
-      : error.code === "auth/operation-not-allowed"
-        ? "La autenticación anónima está desactivada en Firebase. Contacta con quien administra el proyecto."
-        : error.code === "permission-denied"
-          ? "Firebase ha rechazado el acceso a los datos. Comprueba las reglas de Firestore."
-          : error.message || "No se pudo iniciar sesión.";
-    setAuthError(message);
+    console.error("No se pudo iniciar sesión", error);
+    setAuthError("No se pudo iniciar sesión o cargar los datos. Comprueba la conexión y la configuración de Google en Firebase.");
+  } finally {
+    el("googleSignInButton").disabled = false;
   }
 });
 
-el("signOutButton").addEventListener("click", () => {
-  currentNick = null;
-  localStorage.removeItem("mi-navidad-user");
-  showAuthScreen();
+const migrationDialog = el("migrationDialog");
+const migrationError = el("migrationError");
+let migrating = false;
+function closeMigrationDialog() {
+  if (!migrating) migrationDialog.close();
+}
+el("migrationButton").addEventListener("click", () => {
+  el("migrationForm").reset();
+  migrationError.hidden = true;
+  migrationDialog.showModal();
+});
+el("closeMigrationDialog").addEventListener("click", closeMigrationDialog);
+el("cancelMigrationDialog").addEventListener("click", closeMigrationDialog);
+migrationDialog.addEventListener("cancel", event => { if (migrating) event.preventDefault(); });
+el("migrationForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (migrating) return;
+  const form = new FormData(event.target);
+  const nick = String(form.get("nick") || "").trim().toLowerCase();
+  const password = String(form.get("password") || "");
+  migrating = true;
+  el("migrationSubmit").disabled = true;
+  migrationError.hidden = true;
+  try {
+    await flushSave();
+    await window.LoteriaAuth.migrate(nick, password);
+    const imported = await window.LoteriaAuth.loadData(currentNick);
+    if (!imported) throw new Error("No se pudieron cargar los datos importados. Vuelve a intentarlo.");
+    data = imported;
+    destinationExists = true;
+    localStorage.setItem(cacheKey(), JSON.stringify(data));
+    render();
+    migrating = false;
+    migrationDialog.close();
+    alert("Datos importados correctamente. La cuenta anterior se ha conservado.");
+  } catch (error) {
+    console.error("No se pudo importar la cuenta", error);
+    migrationError.textContent = error.message || "No se pudieron importar los datos. Comprueba la conexión y vuelve a intentarlo.";
+    migrationError.hidden = false;
+  } finally {
+    migrating = false;
+    el("migrationSubmit").disabled = false;
+  }
+});
+
+el("signOutButton").addEventListener("click", async () => {
+  el("appRoot").inert = true;
+  try {
+    await flushSave();
+    await window.LoteriaAuth.signOut();
+    currentNick = null;
+    data = {};
+    showAuthScreen();
+  } catch (error) {
+    console.error("No se pudo cerrar sesión", error);
+    alert("No se pudo guardar o cerrar sesión. Comprueba la conexión y vuelve a intentarlo.");
+  } finally {
+    el("appRoot").inert = false;
+  }
 });
 
 (async function bootstrapAuth() {
   try {
-    await window.LoteriaAuth.ready();
-    const saved = localStorage.getItem("mi-navidad-user");
-    if (saved) await enterApp(saved);
+    const user = await window.LoteriaAuth.ready();
+    if (user) await enterApp(user);
     else showAuthScreen();
   } catch (error) {
-    console.error("No se pudo iniciar Firebase", error);
+    console.error("No se pudo iniciar sesión o cargar los datos", error);
     showAuthScreen();
-    setAuthError("No se pudo iniciar la sesión de Firebase. Comprueba la conexión e inténtalo de nuevo.");
+    setAuthError("No se pudo iniciar sesión o cargar los datos. Comprueba la conexión e inténtalo de nuevo.");
   }
 })();
