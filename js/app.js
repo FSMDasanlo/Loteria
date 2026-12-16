@@ -174,10 +174,13 @@ function renderTickets() {
 function renderEndings() {
   const endings = Array.from({ length: 10 }, (_, ending) => {
     const matching = tickets().filter(ticket => ticket.number.slice(-1) === String(ending));
-    return { ending, count: matching.length, played: matching.reduce((sum, ticket) => sum + Number(ticket.amount || 0), 0) };
+    const numbers = new Map();
+    matching.forEach(ticket => numbers.set(ticket.number, (numbers.get(ticket.number) || 0) + Number(ticket.amount || 0)));
+    return { ending, count: matching.length, played: matching.reduce((sum, ticket) => sum + Number(ticket.amount || 0), 0), numbers };
   });
   const covered = endings.filter(item => item.count > 0).length;
-  return `<div class="view-grid"><section class="panel"><div class="panel-heading"><div><h2>Importe jugado por terminación</h2><p>${covered} de 10 terminaciones cubiertas · ${euro(totalPlayed())} jugados en total</p></div></div><div class="ending-grid">${endings.map(item => `<div class="ending-card ${item.count ? "ending-covered" : ""}"><div class="ending-digit">${item.ending}</div><div><strong>${euro(item.played)}</strong><span>${item.count} ${item.count === 1 ? "registro" : "registros"}</span></div></div>`).join("")}</div></section></div>`;
+  const escapeText = text => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return `<div class="view-grid"><section class="panel"><div class="panel-heading"><div><h2>Importe jugado por terminación</h2><p>${covered} de 10 terminaciones cubiertas · ${euro(totalPlayed())} jugados en total</p></div></div><div class="ending-grid">${endings.map(item => `<div class="ending-card ${item.count ? "ending-covered" : ""}" tabindex="0" aria-describedby="ending-tooltip-${item.ending}"><div class="ending-digit">${item.ending}</div><div><strong>${euro(item.played)}</strong><span>${item.count} ${item.count === 1 ? "registro" : "registros"}</span></div><div class="ending-tooltip" id="ending-tooltip-${item.ending}" role="tooltip" ${item.numbers.size > 8 ? 'tabindex="0"' : ""}>${item.count ? `<strong>Números e importe jugado</strong><ul>${[...item.numbers].map(([number, amount]) => `<li><b>${escapeText(number)}</b> ${euro(amount)}</li>`).join("")}</ul>` : "Sin números en esta terminación."}</div></div>`).join("")}</div></section></div>`;
 }
 function renderPrizes() {
   const winning = current();
