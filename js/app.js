@@ -67,12 +67,15 @@ const prizeMatches = ticket => {
   if (!firstEnding && validNumber(winning.first) && ticket.number.slice(-1) === winning.first.slice(-1)) matches.push({ label: "Reintegro", gross: 20 });
   return matches;
 };
-const earnedFor = ticket => prizeMatches(ticket).reduce((sum, prize) => sum + netPrize(prize.gross * (Number(ticket.amount || 0) / 20)), 0);
-const grossPrizeFor = ticket => prizeMatches(ticket).reduce((sum, prize) => sum + prize.gross * (Number(ticket.amount || 0) / 20), 0);
+const earnedFor = (ticket, amount = Number(ticket.amount || 0)) => prizeMatches(ticket).reduce((sum, prize) => sum + netPrize(prize.gross * (amount / 20)), 0);
+const grossPrizeFor = (ticket, amount = Number(ticket.amount || 0)) => prizeMatches(ticket).reduce((sum, prize) => sum + prize.gross * (amount / 20), 0);
+const earnedOnSpent = ticket => earnedFor(ticket, spentAmount(ticket));
+const grossOnSpent = ticket => grossPrizeFor(ticket, spentAmount(ticket));
 const prizeLabel = ticket => prizeMatches(ticket).map(prize => prize.label).join(" + ");
 const totalPlayed = () => tickets().reduce((sum, ticket) => sum + Number(ticket.amount || 0), 0);
 const totalSpent = () => tickets().reduce((sum, ticket) => sum + spentAmount(ticket), 0);
 const totalEarned = () => tickets().reduce((sum, ticket) => sum + earnedFor(ticket), 0);
+const totalEarnedOnSpent = () => tickets().reduce((sum, ticket) => sum + earnedOnSpent(ticket), 0);
 const el = id => document.getElementById(id);
 const escapeText = text => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const emptyYear = () => ({ first: "", second: "", third: "", fourth: ["", ""], fifth: ["", "", "", "", "", "", "", ""], pedrea: [], tickets: [] });
@@ -123,7 +126,7 @@ function prizeSummary() {
   return PRIZES.map(prize => {
     const numbers = prize.id === "first" ? [winning.first] : prize.id === "second" ? [winning.second] : prize.id === "third" ? [winning.third] : prize.id === "fourth" ? numberList(winning.fourth) : prize.id === "fifth" ? numberList(winning.fifth) : [];
     const matches = tickets().filter(ticket => numbers.includes(ticket.number));
-    return { ...prize, number: numbers, matches, earned: matches.reduce((sum, ticket) => sum + earnedFor(ticket), 0) };
+    return { ...prize, number: numbers, matches, earned: matches.reduce((sum, ticket) => sum + earnedFor(ticket), 0), earnedOnSpent: matches.reduce((sum, ticket) => sum + earnedOnSpent(ticket), 0) };
   });
 }
 function empty(text) { return `<div class="empty-state">${text}</div>`; }
@@ -132,11 +135,11 @@ function renderSummary() {
   const progress = spent ? Math.min(100, Math.round((earned / spent) * 100)) : 0;
   const recent = tickets().slice(-4).reverse();
   return `<div class="dashboard-grid">
-    <div class="stat-card featured"><div><div class="stat-label">Premios netos estimados</div><div class="stat-value">${euro(earned)}</div><div class="stat-sub">Después de impuestos · ${selectedYear}</div></div><div class="stat-accent">✦</div></div>
+    <div class="stat-card featured"><div><div class="stat-label">Tu premio neto estimado · importe jugado</div><div class="stat-value">${euro(earned)}</div><div class="stat-sub">Premio neto según lo gastado: <strong>${euro(totalEarnedOnSpent())}</strong><br>Después de impuestos · ${selectedYear}</div></div><div class="stat-accent">✦</div></div>
     <div class="stat-card"><div><div class="stat-label">Total gastado</div><div class="stat-value">${euro(spent)}</div><div class="stat-sub">${euro(played)} de importe jugado · ${count} registros</div></div><div class="progress-track"><div class="progress-bar" style="width:${progress}%"></div></div><div class="split-row"><span>Retorno sobre gasto</span><strong>${progress}%</strong></div></div>
     <div class="metrics"><div class="stat-card"><div class="stat-label">Décimos y participaciones</div><div class="stat-value">${count}</div><div class="stat-sub">Registrados este año</div></div><div class="stat-card"><div class="stat-label">Con intercambio</div><div class="stat-value">${tickets().filter(ticket => Number(ticket.given || 0) > 0).length}</div><div class="stat-sub">Filas con importe dado</div></div><div class="stat-card"><div class="stat-label">Premios detectados</div><div class="stat-value">${tickets().filter(ticket => earnedFor(ticket) > 0).length}</div><div class="stat-sub">Según resultados introducidos</div></div></div>
     <section class="panel"><div class="panel-heading"><div><h2>Últimos décimos</h2><p>Lo añadido más recientemente</p></div><button class="link-button" data-view="decimos">Ver todos →</button></div><div class="activity-list">${recent.length ? recent.map(ticket => `<div class="activity-item"><div class="activity-icon">◌</div><div><p class="item-title">${escapeText(ticket.number)} <span class="badge">${escapeText(ticket.person || "Sin asignar")}</span></p><p class="item-meta">${escapeText(ticket.note || "Sin notas")}</p></div><div class="item-amount">${euro(ticket.amount)}</div></div>`).join("") : empty("Aún no hay décimos en este año.")}</div></section>
-    <section class="panel"><div class="panel-heading"><div><h2>Resultados introducidos</h2><p>Actualiza los números cuando se publiquen</p></div><button class="link-button" data-view="premios">Gestionar →</button></div><div class="activity-list">${prizeSummary().slice(0, 5).map(prize => `<div class="activity-item"><div class="activity-icon">${prize.id === "first" ? "★" : "·"}</div><div><p class="item-title">${prize.label}</p><p class="item-meta">${prize.number.join(", ") || "Pendiente de introducir"}</p></div><div class="item-amount ${prize.earned ? "positive" : ""}">${prize.earned ? euro(prize.earned) : "—"}</div></div>`).join("")}</div></section>
+    <section class="panel"><div class="panel-heading"><div><h2>Resultados introducidos</h2><p>Premios netos según importe jugado y gastado</p></div><button class="link-button" data-view="premios">Gestionar →</button></div><div class="activity-list">${prizeSummary().slice(0, 5).map(prize => `<div class="activity-item"><div class="activity-icon">${prize.id === "first" ? "★" : "·"}</div><div><p class="item-title">${prize.label}</p><p class="item-meta">${prize.number.join(", ") || "Pendiente de introducir"}</p></div><div class="item-amount ${prize.earned || prize.earnedOnSpent ? "positive" : ""}"><div>Tu premio: ${prize.earned ? euro(prize.earned) : "—"}</div><div>Según gastado: ${prize.earnedOnSpent ? euro(prize.earnedOnSpent) : "—"}</div></div></div>`).join("")}</div></section>
   </div>`;
 }
 function renderTickets() {
@@ -155,6 +158,7 @@ function renderTickets() {
         case "received": return Number(ticket.received || 0);
         case "pedrea": return ticket.pedrea ? 1 : 0;
         case "gross": return grossPrizeFor(ticket);
+        case "grossSpent": return grossOnSpent(ticket);
         case "net": return earnedFor(ticket);
         default: return "";
       }
@@ -166,7 +170,7 @@ function renderTickets() {
       return comparison * ticketSortDirection || a.index - b.index;
     });
   }
-  return `<div class="view-grid"><section class="panel"><div class="panel-heading"><div><h2>Mis décimos y participaciones</h2><p>${tickets().length} registros · ${euro(totalSpent())} gastados · ${euro(totalPlayed())} jugados</p></div></div><div class="table-wrap"><table class="ticket-table"><thead><tr><th aria-sort="${sortTicketsByNumber ? "ascending" : "none"}"><button class="table-sort-button" type="button" data-sort-tickets>Número ${sortTicketsByNumber ? "↑" : "↕"}</button></th><th>Origen</th><th>Importe jugado</th><th>Gastado</th><th>Comisión</th><th>Dado</th><th>Recibido</th><th>Pedrea</th><th>Premio total</th><th>Premio sin impuestos</th><th>Acciones</th></tr></thead><tbody>${listedTickets.length ? listedTickets.map(({ ticket, index }) => { const gross = prizeMatches(ticket).reduce((sum, prize) => sum + prize.gross * (Number(ticket.amount || 0) / 20), 0); const net = earnedFor(ticket); return `<tr class="${Number(ticket.given || 0) > 0 ? "shared-row" : ""}"><td class="number-cell">${escapeText(ticket.number)}</td><td>${escapeText(ticket.origin || "—")}</td><td class="money-cell">${euro(ticket.amount)}</td><td class="money-cell strong-cell">${euro(spentAmount(ticket))}</td><td class="money-cell">${euro(ticket.commission)}</td><td class="money-cell">${euro(ticket.given)}</td><td class="money-cell">${euro(ticket.received)}</td><td><label class="pedrea-check"><input type="checkbox" data-ticket-pedrea="${index}" ${ticket.pedrea ? "checked" : ""}> <span>Cantado</span></label></td><td class="money-cell ${gross ? "positive" : ""}">${gross ? euro(gross) : "—"}</td><td class="money-cell ${net ? "positive" : ""}">${net ? `<strong>${euro(net)}</strong><small class="prize-detail">${prizeLabel(ticket)}</small>` : "—"}</td><td class="ticket-actions"><button class="action-button" type="button" data-edit-ticket="${index}" title="Editar décimo" aria-label="Editar décimo">&#9998;</button><button class="action-button danger" type="button" data-delete-ticket="${index}" title="Eliminar décimo" aria-label="Eliminar décimo">&#128465;</button></td></tr>`; }).join("") : `<tr><td colspan="11">${empty("Añade tu primer décimo para empezar.")}</td></tr>`}</tbody></table></div></section></div>`;
+  return `<div class="view-grid"><section class="panel"><div class="panel-heading"><div><h2>Mis décimos y participaciones</h2><p>${tickets().length} registros · ${euro(totalSpent())} gastados · ${euro(totalPlayed())} jugados</p></div></div><div class="table-wrap"><table class="ticket-table"><thead><tr><th aria-sort="${sortTicketsByNumber ? "ascending" : "none"}"><button class="table-sort-button" type="button" data-sort-tickets>Número ${sortTicketsByNumber ? "↑" : "↕"}</button></th><th>Origen</th><th>Importe jugado</th><th>Tu premio</th><th>Gastado</th><th>Premio total</th><th>Comisión</th><th>Dado</th><th>Recibido</th><th>Pedrea</th><th>Premio sin impuestos</th><th>Acciones</th></tr></thead><tbody>${listedTickets.length ? listedTickets.map(({ ticket, index }) => { const gross = grossPrizeFor(ticket); const grossSpent = grossOnSpent(ticket); const net = earnedFor(ticket); return `<tr class="${Number(ticket.given || 0) > 0 ? "shared-row" : ""}"><td class="number-cell">${escapeText(ticket.number)}</td><td>${escapeText(ticket.origin || "—")}</td><td class="money-cell">${euro(ticket.amount)}</td><td class="money-cell ${gross ? "positive" : ""}">${gross ? euro(gross) : "—"}</td><td class="money-cell strong-cell">${euro(spentAmount(ticket))}</td><td class="money-cell ${grossSpent ? "positive" : ""}">${grossSpent ? euro(grossSpent) : "—"}</td><td class="money-cell">${euro(ticket.commission)}</td><td class="money-cell">${euro(ticket.given)}</td><td class="money-cell">${euro(ticket.received)}</td><td><label class="pedrea-check"><input type="checkbox" data-ticket-pedrea="${index}" ${ticket.pedrea ? "checked" : ""}> <span>Cantado</span></label></td><td class="money-cell ${net ? "positive" : ""}">${net ? `<strong>${euro(net)}</strong><small class="prize-detail">${prizeLabel(ticket)}</small>` : "—"}</td><td class="ticket-actions"><button class="action-button" type="button" data-edit-ticket="${index}" title="Editar décimo" aria-label="Editar décimo">&#9998;</button><button class="action-button danger" type="button" data-delete-ticket="${index}" title="Eliminar décimo" aria-label="Eliminar décimo">&#128465;</button></td></tr>`; }).join("") : `<tr><td colspan="13">${empty("Añade tu primer décimo para empezar.")}</td></tr>`}</tbody></table></div></section></div>`;
 }
 function renderEndings() {
   const endings = Array.from({ length: 10 }, (_, ending) => {
@@ -187,7 +191,8 @@ function renderPrizes() {
       <div class="prize-overview-heading"><span class="eyebrow">Balance de campaña · ${selectedYear}</span><h2>Tu lotería, en cifras</h2></div>
       <div class="prize-overview-totals">
         <div><span>Total jugado</span><strong>${euro(totalPlayed())}</strong><small>Importe jugado en tus décimos</small></div>
-        <div class="prize-overview-earned"><span>Premios obtenidos</span><strong id="prizeEarnedTotal">${euro(totalEarned())}</strong><small>Estimación neta según resultados introducidos</small></div>
+        <div class="prize-overview-earned"><span>Tu premio neto · jugado</span><strong id="prizeEarnedTotal">${euro(totalEarned())}</strong><small>Estimación según resultados introducidos</small></div>
+        <div class="prize-overview-earned"><span>Premio neto · gastado</span><strong id="prizeEarnedOnSpentTotal">${euro(totalEarnedOnSpent())}</strong><small>Estimación según importe gastado</small></div>
       </div>
     </section>
     <section class="panel"><div class="panel-heading"><div><h2>Premios principales de ${selectedYear}</h2><p>Introduce todos los números premiados y el cálculo se actualiza solo.</p></div></div>
@@ -219,24 +224,26 @@ function render() {
         given: sum.given + Number(ticket.given || 0),
         received: sum.received + Number(ticket.received || 0),
         gross: sum.gross + grossPrizeFor(ticket),
+        grossSpent: sum.grossSpent + grossOnSpent(ticket),
         net: sum.net + earnedFor(ticket)
-      }), { amount: 0, spent: 0, commission: 0, given: 0, received: 0, gross: 0, net: 0 });
+      }), { amount: 0, spent: 0, commission: 0, given: 0, received: 0, gross: 0, grossSpent: 0, net: 0 });
       const totalRow = document.createElement("tr");
       totalRow.className = "ticket-total-row";
-      totalRow.innerHTML = `<td class="number-cell">Totales</td><td></td><td class="money-cell">${euro(totals.amount)}</td><td class="money-cell">${euro(totals.spent)}</td><td class="money-cell">${euro(totals.commission)}</td><td class="money-cell">${euro(totals.given)}</td><td class="money-cell">${euro(totals.received)}</td><td></td><td class="money-cell">${euro(totals.gross)}</td><td class="money-cell">${euro(totals.net)}</td><td></td>`;
+      totalRow.innerHTML = `<td class="number-cell">Totales</td><td></td><td class="money-cell">${euro(totals.amount)}</td><td class="money-cell">${euro(totals.gross)}</td><td class="money-cell">${euro(totals.spent)}</td><td class="money-cell">${euro(totals.grossSpent)}</td><td class="money-cell">${euro(totals.commission)}</td><td class="money-cell">${euro(totals.given)}</td><td class="money-cell">${euro(totals.received)}</td><td></td><td class="money-cell">${euro(totals.net)}</td><td></td>`;
       ticketTable.tHead.append(totalRow);
       totalRow.insertCell(2);
     }
     ticketTable.tBodies[0].querySelectorAll("tr").forEach(row => {
-      const personCell = row.insertCell(2);
       const editButton = row.querySelector("[data-edit-ticket]");
+      if (!editButton) return;
+      const personCell = row.insertCell(2);
       const ticket = editButton && tickets()[Number(editButton.dataset.editTicket)];
       personCell.textContent = ticket ? ticket.person || "—" : "";
     });
     const sortColumns = [
       ["Número", "number"], ["Origen", "origin"], ["Compartido con", "person"], ["Jugado", "amount"],
-      ["Gastado", "spent"], ["Comisión", "commission"], ["Dado", "given"], ["Recibido", "received"],
-      ["Pedrea", "pedrea"], ["Premio total", "gross"], ["Sin impuestos", "net"], ["Acciones", null]
+      ["Tu premio", "gross"], ["Gastado", "spent"], ["Premio total", "grossSpent"], ["Comisión", "commission"], ["Dado", "given"], ["Recibido", "received"],
+      ["Pedrea", "pedrea"], ["Sin impuestos", "net"], ["Acciones", null]
     ];
     sortColumns.forEach(([label, key], index) => {
       const header = headerRow.cells[index];
@@ -290,6 +297,7 @@ function render() {
     else if (event.target.dataset.index !== "") current()[key][Number(event.target.dataset.index)] = event.target.value.replace(/\D/g, "").slice(0, 5);
     else current()[key] = event.target.value.replace(/\D/g, "").slice(0, 5);
     el("prizeEarnedTotal").textContent = euro(totalEarned());
+    el("prizeEarnedOnSpentTotal").textContent = euro(totalEarnedOnSpent());
     save();
   }));
 }
